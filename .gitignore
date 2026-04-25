@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# Node (if anyone uses a local dev server)
+node_modules/
+npm-debug.log*
+
+# GATT dumps (sensitive device info — don't commit personal dumps)
+*.gatt.json
+gatt-dumps/
+
+# Editor artifacts
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# OS generated
+.Spotlight-V100
+.Trashes

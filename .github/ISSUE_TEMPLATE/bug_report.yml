@@ -1,0 +1,69 @@
+name: Bug Report
+description: Report a bug in the companion app or GATT inspector
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please fill out as much as you can.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Which component has the bug?
+      options:
+        - GATT Inspector (tools/artemis-gatt-inspector.html)
+        - Companion App (app/)
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: "e.g. Chrome 124 on Android 14"
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: Watch firmware version
+      description: Visible in watch settings, or shown in a GATT dump under the Device Information service
+      placeholder: "e.g. v2.0, or 'unknown'"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the inspector
+        2. Click Connect
+        3. Select the watch
+        4. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors (if any)
+      description: Open DevTools (F12), go to Console tab, paste any errors here
+      render: text

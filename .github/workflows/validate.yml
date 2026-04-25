@@ -1,0 +1,43 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate-html:
+    name: Validate HTML files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install html-validate
+        run: npm install -g html-validate
+
+      - name: Validate tools
+        run: html-validate tools/*.html
+        continue-on-error: true  # Don't block PRs while we're in early development
+
+      - name: Validate app
+        run: |
+          if ls app/*.html 2>/dev/null; then
+            html-validate app/*.html
+          else
+            echo "No app HTML files yet — skipping"
+          fi
+        continue-on-error: true
+
+  validate-json:
+    name: Validate JSON files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check JSON syntax
+        run: |
+          find . -name "*.json" -not -path "*/node_modules/*" | while read f; do
+            echo "Checking $f"
+            python3 -m json.tool "$f" > /dev/null
+          done

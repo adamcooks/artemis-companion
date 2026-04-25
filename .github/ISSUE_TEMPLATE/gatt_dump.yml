@@ -1,0 +1,55 @@
+name: GATT Dump Submission
+description: Submit a GATT dump from your Artemis Watch to help document the BLE protocol
+title: "[GATT DUMP] Firmware vX.X"
+labels: ["gatt-dump", "research"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! GATT dumps are the primary way we document the watch's BLE protocol.
+        
+        **How to generate a dump:**
+        1. Open `tools/artemis-gatt-inspector.html` in Chrome
+        2. Connect to your watch
+        3. Click **READ ALL READABLE**
+        4. Click **DOWNLOAD JSON**
+        5. Attach the file to this issue
+
+  - type: input
+    id: firmware
+    attributes:
+      label: Watch firmware version
+      placeholder: "e.g. v2.0"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware revision (if known)
+      placeholder: "e.g. v2.0 (printed on PCB), or 'unknown'"
+
+  - type: input
+    id: device_name
+    attributes:
+      label: Advertised device name
+      description: The name that appeared in the Chrome Bluetooth picker
+      placeholder: "e.g. Artemis"
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything unusual you noticed during pairing or discovery
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have attached the JSON file from the GATT inspector
+          required: true
+        - label: I ran READ ALL READABLE before downloading
+          required: true

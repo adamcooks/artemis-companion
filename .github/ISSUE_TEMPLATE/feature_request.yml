@@ -1,0 +1,31 @@
+name: Feature Request
+description: Suggest a feature for the companion app
+title: "[FEAT] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      placeholder: "e.g. There's no way to see battery level without opening the watch menu"
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Please confirm this feature fits the project's goals
+      options:
+        - label: Does not require an app store or user account
+          required: true
+        - label: Does not require a server or cloud backend
+          required: true
+        - label: Works in Chrome on Android (our primary target)
+          required: true

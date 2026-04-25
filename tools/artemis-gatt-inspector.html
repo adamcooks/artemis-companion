@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Artemis GATT Inspector</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #050a0f;
+    --panel: #0a1520;
+    --border: #0d2d4a;
+    --accent: #00d4ff;
+    --accent2: #ff6b00;
+    --green: #00ff88;
+    --warn: #ffcc00;
+    --text: #c8e8f0;
+    --dim: #4a7a8a;
+    --glow: 0 0 20px rgba(0, 212, 255, 0.3);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  .header {
+    padding: 24px 32px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: linear-gradient(180deg, rgba(0,212,255,0.04) 0%, transparent 100%);
+  }
+
+  .logo-ring {
+    width: 48px; height: 48px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--glow), inset 0 0 12px rgba(0,212,255,0.1);
+    animation: pulse 3s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  .logo-ring svg { width: 24px; height: 24px; }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: var(--glow), inset 0 0 12px rgba(0,212,255,0.1); }
+    50% { box-shadow: 0 0 30px rgba(0,212,255,0.5), inset 0 0 20px rgba(0,212,255,0.2); }
+  }
+
+  .header-text h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .header-text p {
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    margin-top: 2px;
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 32px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--dim);
+    transition: all 0.3s;
+  }
+  .status-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); animation: blink 2s infinite; }
+  .status-dot.scanning { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation: blink 0.5s infinite; }
+  .status-dot.error { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  #status-text { color: var(--dim); }
+
+  .main { padding: 24px 32px; max-width: 960px; }
+
+  .connect-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    gap: 24px;
+    text-align: center;
+  }
+
+  .watch-visual {
+    width: 120px; height: 150px;
+    border: 2px solid var(--accent);
+    border-radius: 12px;
+    background: var(--panel);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    box-shadow: var(--glow);
+    position: relative;
+    animation: float 4s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)}
+  }
+
+  .watch-visual::before, .watch-visual::after {
+    content: '';
+    position: absolute;
+    left: 50%; transform: translateX(-50%);
+    width: 28px; height: 20px;
+    background: var(--border);
+    border: 1px solid var(--dim);
+  }
+  .watch-visual::before { top: -20px; border-radius: 4px 4px 0 0; }
+  .watch-visual::after  { bottom: -20px; border-radius: 0 0 4px 4px; }
+
+  .watch-screen {
+    width: 80px; height: 80px;
+    background: rgba(0,212,255,0.05);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    color: var(--accent);
+    text-shadow: var(--glow);
+  }
+
+  .connect-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    letter-spacing: 3px;
+    color: var(--dim);
+  }
+
+  .btn-connect {
+    background: transparent;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    letter-spacing: 3px;
+    padding: 14px 40px;
+    cursor: pointer;
+    text-transform: uppercase;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+  }
+
+  .btn-connect::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform: translateX(-101%);
+    transition: transform 0.3s;
+    z-index: -1;
+  }
+
+  .btn-connect:hover { color: var(--bg); box-shadow: var(--glow); }
+  .btn-connect:hover::before { transform: translateX(0); }
+  .btn-connect:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-connect:disabled:hover { color: var(--accent); }
+  .btn-connect:disabled:hover::before { transform: translateX(-101%); }
+
+  .compat-warn {
+    background: rgba(255,107,0,0.1);
+    border: 1px solid var(--accent2);
+    border-left: 4px solid var(--accent2);
+    padding: 12px 16px;
+    font-size: 11px;
+    line-height: 1.8;
+    color: var(--accent2);
+    max-width: 500px;
+    display: none;
+  }
+  .compat-warn.show { display: block; }
+
+  /* Results */
+  .results { display: none; }
+  .results.show { display: block; }
+
+  .device-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--green);
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+  }
+
+  .device-field label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--dim);
+    margin-bottom: 4px;
+  }
+  .device-field value {
+    font-size: 14px;
+    color: var(--green);
+  }
+
+  .section-header {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-transform: uppercase;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-header::before {
+    content: '//';
+    color: var(--dim);
+  }
+
+  .service-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+
+  .service-header {
+    padding: 12px 16px;
+    background: rgba(0,212,255,0.05);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .service-icon { color: var(--accent); font-size: 16px; }
+
+  .service-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    color: var(--accent);
+    flex: 1;
+  }
+
+  .service-uuid {
+    font-size: 11px;
+    color: var(--dim);
+    word-break: break-all;
+  }
+
+  .uuid-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    background: rgba(0,212,255,0.1);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .uuid-badge:hover { background: var(--accent); color: var(--bg); }
+  .uuid-badge.copied { background: var(--green); border-color: var(--green); color: var(--bg); }
+
+  .char-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .char-table th {
+    text-align: left;
+    padding: 8px 16px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--dim);
+    border-bottom: 1px solid var(--border);
+    font-weight: normal;
+  }
+
+  .char-table td {
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(13,45,74,0.5);
+    vertical-align: top;
+  }
+
+  .char-table tr:last-child td { border-bottom: none; }
+  .char-table tr:hover td { background: rgba(0,212,255,0.03); }
+
+  .char-uuid { color: var(--text); word-break: break-all; }
+  .char-name { color: var(--accent2); font-size: 11px; margin-top: 2px; }
+
+  .prop-tag {
+    display: inline-block;
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 2px;
+    margin: 1px;
+    letter-spacing: 1px;
+  }
+  .prop-read    { background: rgba(0,212,255,0.15); color: var(--accent); border: 1px solid rgba(0,212,255,0.3); }
+  .prop-write   { background: rgba(255,107,0,0.15); color: var(--accent2); border: 1px solid rgba(255,107,0,0.3); }
+  .prop-notify  { background: rgba(0,255,136,0.15); color: var(--green); border: 1px solid rgba(0,255,136,0.3); }
+  .prop-indicate{ background: rgba(255,204,0,0.15); color: var(--warn); border: 1px solid rgba(255,204,0,0.3); }
+  .prop-other   { background: rgba(100,100,100,0.15); color: var(--dim); border: 1px solid rgba(100,100,100,0.3); }
+
+  .char-value-cell { min-width: 120px; }
+
+  .read-btn {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    padding: 3px 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .read-btn:hover { background: var(--accent); color: var(--bg); }
+
+  .char-value {
+    font-size: 11px;
+    color: var(--green);
+    margin-top: 4px;
+    word-break: break-all;
+  }
+
+  .export-section {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+  }
+
+  .export-box {
+    background: #020608;
+    border: 1px solid var(--border);
+    padding: 16px;
+    font-size: 11px;
+    line-height: 1.8;
+    max-height: 300px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--green);
+    margin: 12px 0;
+  }
+
+  .export-box::-webkit-scrollbar { width: 4px; }
+  .export-box::-webkit-scrollbar-track { background: var(--panel); }
+  .export-box::-webkit-scrollbar-thumb { background: var(--accent); }
+
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+
+  .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--dim);
+    color: var(--dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    padding: 10px 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  .disconnect-btn {
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid rgba(255,107,0,0.4);
+    color: var(--accent2);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    padding: 6px 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .disconnect-btn:hover { background: var(--accent2); color: var(--bg); }
+
+  .log-section {
+    margin-top: 24px;
+  }
+  .log-box {
+    background: #020608;
+    border: 1px solid var(--border);
+    padding: 12px 16px;
+    font-size: 11px;
+    line-height: 1.8;
+    max-height: 200px;
+    overflow-y: auto;
+    color: var(--dim);
+  }
+  .log-box .log-ok   { color: var(--green); }
+  .log-box .log-err  { color: var(--accent2); }
+  .log-box .log-info { color: var(--accent); }
+  .log-box .log-warn { color: var(--warn); }
+
+  .spinner {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .count-badge {
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  /* Known UUID lookup table */
+  .known-uuids-note {
+    font-size: 11px;
+    color: var(--dim);
+    margin-top: 6px;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo-ring">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" color="#00d4ff">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M12 6v6l4 2"/>
+      <path d="M4.93 4.93l1.41 1.41M17.66 6.34l1.41-1.41"/>
+    </svg>
+  </div>
+  <div class="header-text">
+    <h1>Artemis GATT Inspector</h1>
+    <p>BLE Service Discovery &amp; Characteristic Dump</p>
+  </div>
+  <button class="disconnect-btn" id="disconnect-btn" style="display:none" onclick="disconnect()">⏏ DISCONNECT</button>
+</div>
+
+<div class="status-bar">
+  <div class="status-dot" id="status-dot"></div>
+  <span id="status-text">AWAITING CONNECTION</span>
+</div>
+
+<div class="main">
+
+  <!-- Compat warning -->
+  <div class="compat-warn" id="compat-warn">
+    ⚠ Web Bluetooth is not available in this browser.<br>
+    Please use <strong>Chrome or Edge on Android or desktop</strong>.<br>
+    iOS Safari and Firefox do not support Web Bluetooth.<br>
+    On Android, this page must be served over HTTPS or localhost.
+  </div>
+
+  <!-- Connect section -->
+  <div class="connect-section" id="connect-section">
+    <div class="watch-visual">
+      <div class="watch-screen" id="watch-clock">--:--</div>
+    </div>
+    <div class="connect-label">ARTEMIS WATCH · ESP32-S3</div>
+    <button class="btn-connect" id="btn-connect" onclick="connectToWatch()">
+      ⬡ SCAN &amp; CONNECT
+    </button>
+    <p style="font-size:11px; color:var(--dim); max-width:400px; line-height:1.8; text-align:center;">
+      Make sure the watch is powered on and Bluetooth is enabled on this device.<br>
+      This tool will enumerate ALL GATT services and characteristics.
+    </p>
+  </div>
+
+  <!-- Log -->
+  <div class="log-section" id="log-section" style="display:none">
+    <div class="section-header">CONSOLE</div>
+    <div class="log-box" id="log-box"></div>
+  </div>
+
+  <!-- Results -->
+  <div class="results" id="results">
+
+    <div style="margin-top:24px">
+      <div class="section-header">DEVICE INFO</div>
+      <div class="device-card">
+        <div class="device-field">
+          <label>DEVICE NAME</label>
+          <value id="r-name">—</value>
+        </div>
+        <div class="device-field">
+          <label>BT ADDRESS / ID</label>
+          <value id="r-id">—</value>
+        </div>
+        <div class="device-field">
+          <label>SERVICES FOUND</label>
+          <value id="r-svc-count">—</value>
+        </div>
+        <div class="device-field">
+          <label>CHARACTERISTICS</label>
+          <value id="r-char-count">—</value>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-header">
+      GATT SERVICES &amp; CHARACTERISTICS
+      <span class="count-badge" id="svc-badge">0</span>
+    </div>
+    <div id="services-container"></div>
+
+    <div class="export-section">
+      <div class="section-header">RAW DATA EXPORT</div>
+      <p style="font-size:11px; color:var(--dim); margin-bottom:8px;">
+        Copy this output and paste it into the chat — this is what's needed to build the companion app.
+      </p>
+      <div class="export-box" id="export-box"></div>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="btn-secondary" onclick="copyExport()">⧉ COPY TO CLIPBOARD</button>
+        <button class="btn-secondary" onclick="downloadExport()">↓ DOWNLOAD JSON</button>
+        <button class="btn-secondary" onclick="readAllReadable()">⟳ READ ALL READABLE</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// Known UUID lookup
+// ─────────────────────────────────────────────
+const KNOWN = {
+  // Standard services
+  '1800': 'Generic Access',
+  '1801': 'Generic Attribute',
+  '1802': 'Immediate Alert',
+  '1803': 'Link Loss',
+  '1804': 'Tx Power',
+  '1805': 'Current Time',
+  '180a': 'Device Information',
+  '180d': 'Heart Rate',
+  '180f': 'Battery Service',
+  '1810': 'Blood Pressure',
+  '1816': 'Cycling Speed and Cadence',
+  '1818': 'Cycling Power',
+  '1819': 'Location and Navigation',
+  '181a': 'Environmental Sensing',
+  '1820': 'Internet Protocol Support',
+  '1821': 'Indoor Positioning',
+  '1826': 'Fitness Machine',
+  // Standard characteristics
+  '2a00': 'Device Name',
+  '2a01': 'Appearance',
+  '2a02': 'Peripheral Privacy Flag',
+  '2a04': 'Peripheral Preferred Connection Parameters',
+  '2a05': 'Service Changed',
+  '2a19': 'Battery Level',
+  '2a1c': 'Temperature Measurement',
+  '2a1d': 'Temperature Type',
+  '2a24': 'Model Number String',
+  '2a25': 'Serial Number String',
+  '2a26': 'Firmware Revision String',
+  '2a27': 'Hardware Revision String',
+  '2a28': 'Software Revision String',
+  '2a29': 'Manufacturer Name String',
+  '2a2b': 'Current Time',
+  '2a37': 'Heart Rate Measurement',
+  '2a38': 'Body Sensor Location',
+  '2a39': 'Heart Rate Control Point',
+  '2a3f': 'Alert Status',
+  '2a46': 'New Alert',
+  '2a4a': 'HID Information',
+  '2a4b': 'Report Map',
+  '2a4c': 'HID Control Point',
+  '2a4d': 'Report',
+  '2a4e': 'Protocol Mode',
+  '2a50': 'PnP ID',
+  '2a52': 'Record Access Control Point',
+  '2a53': 'RSC Measurement',
+  '2a54': 'RSC Feature',
+  '2a55': 'SC Control Point',
+  '2a56': 'Digital',
+  '2a58': 'Analog',
+  '2a5a': 'Aggregate',
+  '2a5b': 'CSC Measurement',
+  '2a5c': 'CSC Feature',
+  '2a5d': 'Sensor Location',
+  '2a63': 'Cycling Power Measurement',
+  '2a66': 'Cycling Power Control Point',
+  '2a67': 'Location and Speed',
+  '2a6d': 'Pressure',
+  '2a6e': 'Temperature',
+  '2a6f': 'Humidity',
+  '2a76': 'UV Index',
+  '2a77': 'Irradiance',
+  '2a7e': 'Aerobic Heart Rate Lower Limit',
+  '2a84': 'Aerobic Heart Rate Upper Limit',
+  '2a98': 'Weight',
+  '2a9d': 'Weight Measurement',
+  '2aa0': 'Magnetic Flux Density 2D',
+  '2aa1': 'Magnetic Flux Density 3D',
+  '2aed': 'Date UTC',
+  // Common descriptors
+  '2900': 'Characteristic Extended Properties',
+  '2901': 'Characteristic User Description',
+  '2902': 'Client Characteristic Configuration',
+  '2903': 'Server Characteristic Configuration',
+  '2904': 'Characteristic Presentation Format',
+  '2905': 'Characteristic Aggregate Format',
+  // Nordic UART
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e': 'Nordic UART Service',
+  '6e400002-b5a3-f393-e0a9-e50e24dcca9e': 'NUS RX (Write)',
+  '6e400003-b5a3-f393-e0a9-e50e24dcca9e': 'NUS TX (Notify)',
+};
+
+function lookupUUID(uuid) {
+  const clean = uuid.toLowerCase().replace(/-/g, '');
+  // Short form match
+  const short = clean.length === 32
+    ? clean.slice(4, 8)
+    : (clean.length === 4 ? clean : null);
+  if (short && KNOWN[short]) return KNOWN[short];
+  // Full match
+  const dashForm = uuid.toLowerCase();
+  if (KNOWN[dashForm]) return KNOWN[dashForm];
+  return null;
+}
+
+// ─────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────
+let device = null;
+let gattData = { device: {}, services: [] };
+let charHandles = {}; // uuid -> characteristic object
+
+// ─────────────────────────────────────────────
+// Logging
+// ─────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const box = document.getElementById('log-box');
+  const line = document.createElement('div');
+  line.className = `log-${type}`;
+  const ts = new Date().toLocaleTimeString('en', { hour12: false });
+  line.textContent = `[${ts}] ${msg}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ─────────────────────────────────────────────
+// Clock tick
+// ─────────────────────────────────────────────
+function tickClock() {
+  const el = document.getElementById('watch-clock');
+  if (el) {
+    const now = new Date();
+    el.textContent = now.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ─────────────────────────────────────────────
+// Status helpers
+// ─────────────────────────────────────────────
+function setStatus(text, state) {
+  document.getElementById('status-text').textContent = text;
+  const dot = document.getElementById('status-dot');
+  dot.className = 'status-dot ' + (state || '');
+}
+
+// ─────────────────────────────────────────────
+// Copy helper
+// ─────────────────────────────────────────────
+function copyUUID(uuid, btn) {
+  navigator.clipboard.writeText(uuid).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = 'COPIED';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1200);
+  });
+}
+
+// ─────────────────────────────────────────────
+// Properties decoder
+// ─────────────────────────────────────────────
+function renderProps(props) {
+  const tags = [];
+  if (props.read)                tags.push('<span class="prop-tag prop-read">READ</span>');
+  if (props.write)               tags.push('<span class="prop-tag prop-write">WRITE</span>');
+  if (props.writeWithoutResponse)tags.push('<span class="prop-tag prop-write">WRITE_NR</span>');
+  if (props.notify)              tags.push('<span class="prop-tag prop-notify">NOTIFY</span>');
+  if (props.indicate)            tags.push('<span class="prop-tag prop-indicate">INDICATE</span>');
+  if (props.broadcast)           tags.push('<span class="prop-tag prop-other">BROADCAST</span>');
+  if (props.authenticatedSignedWrites) tags.push('<span class="prop-tag prop-other">SIGNED_WRITE</span>');
+  return tags.join('') || '<span class="prop-tag prop-other">NONE</span>';
+}
+
+// ─────────────────────────────────────────────
+// Connect
+// ─────────────────────────────────────────────
+async function connectToWatch() {
+  if (!navigator.bluetooth) {
+    document.getElementById('compat-warn').classList.add('show');
+    return;
+  }
+
+  document.getElementById('log-section').style.display = 'block';
+  document.getElementById('btn-connect').disabled = true;
+  setStatus('SCANNING...', 'scanning');
+  log('Starting BLE scan — accept ANY device in the browser dialog', 'info');
+  log('Tip: look for "Artemis" or "CM" or similar in the device list', 'warn');
+
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [
+        // Standard services we want to read
+        'generic_access',
+        'generic_attribute',
+        'device_information',
+        'battery_service',
+        'current_time',
+        'heart_rate',
+        'environmental_sensing',
+        // Common custom service prefixes
+        0x1800, 0x1801, 0x1802, 0x1803, 0x1804, 0x1805,
+        0x180a, 0x180d, 0x180f, 0x1810, 0x1816, 0x1818,
+        0x1819, 0x181a,
+      ]
+    });
+
+    log(`Device selected: "${device.name || '(unnamed)'}" — id: ${device.id.slice(0,16)}...`, 'ok');
+    setStatus('CONNECTING...', 'scanning');
+
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+
+    const server = await device.gatt.connect();
+    log('GATT connected!', 'ok');
+    setStatus(`CONNECTED · ${device.name || 'Unknown Device'}`, 'connected');
+
+    gattData.device = {
+      name: device.name || '(unnamed)',
+      id: device.id,
+    };
+
+    document.getElementById('disconnect-btn').style.display = 'block';
+    document.getElementById('connect-section').style.display = 'none';
+
+    await discoverAll(server);
+
+  } catch (err) {
+    log(`Error: ${err.message}`, 'err');
+    setStatus('ERROR — ' + err.message, 'error');
+    document.getElementById('btn-connect').disabled = false;
+  }
+}
+
+// ─────────────────────────────────────────────
+// Discover all services and characteristics
+// ─────────────────────────────────────────────
+async function discoverAll(server) {
+  log('Discovering primary services...', 'info');
+
+  let services;
+  try {
+    services = await server.getPrimaryServices();
+    log(`Found ${services.length} primary service(s)`, 'ok');
+  } catch (e) {
+    log(`Service discovery error: ${e.message}`, 'err');
+    log('Trying with no filter...', 'warn');
+    services = await server.getPrimaryServices();
+  }
+
+  const container = document.getElementById('services-container');
+  container.innerHTML = '';
+  gattData.services = [];
+
+  let totalChars = 0;
+
+  for (const service of services) {
+    const svcUUID = service.uuid;
+    const svcName = lookupUUID(svcUUID) || 'Unknown / Custom Service';
+    log(`  Service: ${svcUUID} → ${svcName}`, 'info');
+
+    const svcData = { uuid: svcUUID, name: svcName, characteristics: [] };
+
+    let chars = [];
+    try {
+      chars = await service.getCharacteristics();
+    } catch (e) {
+      log(`    Could not get characteristics: ${e.message}`, 'warn');
+    }
+
+    totalChars += chars.length;
+
+    // Build service block
+    const block = document.createElement('div');
+    block.className = 'service-block';
+    block.innerHTML = `
+      <div class="service-header">
+        <span class="service-icon">◈</span>
+        <div style="flex:1">
+          <div class="service-name">${svcName}</div>
+          <div class="service-uuid">${svcUUID}</div>
+        </div>
+        <span class="uuid-badge" onclick="copyUUID('${svcUUID}', this)">COPY UUID</span>
+      </div>
+      <table class="char-table">
+        <thead>
+          <tr>
+            <th style="width:40%">CHARACTERISTIC UUID</th>
+            <th style="width:25%">PROPERTIES</th>
+            <th style="width:35%">VALUE</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-${svcUUID.replace(/[^a-z0-9]/gi,'_')}">
+        </tbody>
+      </table>
+    `;
+    container.appendChild(block);
+
+    const tbody = block.querySelector('tbody');
+
+    for (const char of chars) {
+      const charUUID = char.uuid;
+      const charName = lookupUUID(charUUID) || '';
+      const propsHTML = renderProps(char.properties);
+      const safeid = `val-${charUUID.replace(/[^a-z0-9]/gi,'_')}`;
+
+      log(`    Char: ${charUUID} → ${charName || 'unknown'} [${Object.keys(char.properties).filter(k=>char.properties[k]).join(',')}]`, 'info');
+
+      // Store handle for later reads
+      charHandles[charUUID] = char;
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>
+          <div class="char-uuid">${charUUID}</div>
+          ${charName ? `<div class="char-name">${charName}</div>` : ''}
+          <span class="uuid-badge" style="margin-top:4px;display:inline-block" onclick="copyUUID('${charUUID}', this)">COPY</span>
+        </td>
+        <td>${propsHTML}</td>
+        <td class="char-value-cell">
+          ${char.properties.read ? `<button class="read-btn" onclick="readChar('${charUUID}', '${safeid}')">READ</button>` : '<span style="color:var(--dim);font-size:10px">NOT READABLE</span>'}
+          <div class="char-value" id="${safeid}"></div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+
+      // Auto-read Device Info and Battery
+      if (char.properties.read && (
+        svcUUID.includes('180a') ||
+        svcUUID.includes('180f') ||
+        charUUID.includes('2a00') ||
+        charUUID.includes('2a24') ||
+        charUUID.includes('2a25') ||
+        charUUID.includes('2a26') ||
+        charUUID.includes('2a29') ||
+        charUUID.includes('2a19')
+      )) {
+        setTimeout(() => readChar(charUUID, safeid), 500);
+      }
+
+      svcData.characteristics.push({
+        uuid: charUUID,
+        name: charName || null,
+        properties: Object.fromEntries(
+          Object.entries(char.properties).filter(([,v]) => v)
+        )
+      });
+    }
+
+    gattData.services.push(svcData);
+  }
+
+  // Update counters
+  document.getElementById('r-name').textContent = gattData.device.name;
+  document.getElementById('r-id').textContent = gattData.device.id.slice(0, 20) + '...';
+  document.getElementById('r-svc-count').textContent = services.length;
+  document.getElementById('r-char-count').textContent = totalChars;
+  document.getElementById('svc-badge').textContent = services.length;
+
+  // Build export
+  buildExport();
+
+  document.getElementById('results').classList.add('show');
+  log(`Discovery complete: ${services.length} services, ${totalChars} characteristics`, 'ok');
+}
+
+// ─────────────────────────────────────────────
+// Read a characteristic
+// ─────────────────────────────────────────────
+async function readChar(uuid, displayId) {
+  const char = charHandles[uuid];
+  if (!char) return;
+  const el = document.getElementById(displayId);
+  if (el) el.textContent = '...';
+  try {
+    const value = await char.readValue();
+    const bytes = new Uint8Array(value.buffer);
+    // Try to render as string if printable
+    const asString = Array.from(bytes).map(b => b >= 32 && b < 127 ? String.fromCharCode(b) : null).every(c => c !== null)
+      ? Array.from(bytes).map(b => String.fromCharCode(b)).join('')
+      : null;
+    const asHex = Array.from(bytes).map(b => b.toString(16).padStart(2,'0')).join(' ');
+    const display = asString ? `"${asString}" (${asHex})` : `0x${asHex}`;
+    if (el) el.textContent = display;
+
+    // Update export with value
+    updateExportValue(uuid, bytes, asString);
+    log(`READ ${uuid}: ${display}`, 'ok');
+  } catch(e) {
+    if (el) el.textContent = `Error: ${e.message}`;
+    log(`READ ${uuid} failed: ${e.message}`, 'err');
+  }
+}
+
+// ─────────────────────────────────────────────
+// Read all readable characteristics
+// ─────────────────────────────────────────────
+async function readAllReadable() {
+  log('Reading all readable characteristics...', 'info');
+  for (const svc of gattData.services) {
+    for (const c of svc.characteristics) {
+      if (c.properties.read) {
+        const safeid = `val-${c.uuid.replace(/[^a-z0-9]/gi,'_')}`;
+        await readChar(c.uuid, safeid);
+        await new Promise(r => setTimeout(r, 200)); // small delay between reads
+      }
+    }
+  }
+  buildExport();
+  log('Done reading all readable characteristics.', 'ok');
+}
+
+// ─────────────────────────────────────────────
+// Export
+// ─────────────────────────────────────────────
+let readValues = {};
+
+function updateExportValue(uuid, bytes, stringValue) {
+  readValues[uuid] = {
+    hex: Array.from(bytes).map(b => b.toString(16).padStart(2,'0')).join(' '),
+    string: stringValue,
+    decimal: Array.from(bytes)
+  };
+  buildExport();
+}
+
+function buildExport() {
+  const out = {
+    inspector_version: '1.0',
+    timestamp: new Date().toISOString(),
+    device: gattData.device,
+    services: gattData.services.map(s => ({
+      ...s,
+      characteristics: s.characteristics.map(c => ({
+        ...c,
+        value: readValues[c.uuid] || null
+      }))
+    }))
+  };
+  document.getElementById('export-box').textContent = JSON.stringify(out, null, 2);
+}
+
+function copyExport() {
+  const text = document.getElementById('export-box').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    log('Export copied to clipboard!', 'ok');
+  });
+}
+
+function downloadExport() {
+  const text = document.getElementById('export-box').textContent;
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `artemis-gatt-${Date.now()}.json`;
+  a.click();
+}
+
+// ─────────────────────────────────────────────
+// Disconnect
+// ─────────────────────────────────────────────
+function disconnect() {
+  if (device && device.gatt.connected) {
+    device.gatt.disconnect();
+  }
+}
+
+function onDisconnected() {
+  setStatus('DISCONNECTED', 'error');
+  log('Device disconnected', 'warn');
+  document.getElementById('disconnect-btn').style.display = 'none';
+  document.getElementById('connect-section').style.display = 'flex';
+  document.getElementById('btn-connect').disabled = false;
+  charHandles = {};
+}
+
+// ─────────────────────────────────────────────
+// Browser compat check on load
+// ─────────────────────────────────────────────
+window.addEventListener('load', () => {
+  if (!navigator.bluetooth) {
+    document.getElementById('compat-warn').classList.add('show');
+    document.getElementById('btn-connect').disabled = true;
+    setStatus('WEB BLUETOOTH NOT SUPPORTED', 'error');
+  }
+});
+</script>
+</body>
+</html>
